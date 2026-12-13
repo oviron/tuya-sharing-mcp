@@ -1,8 +1,8 @@
 """Account store and Tuya sharing sessions.
 
-Each account is one login into one Tuya app (Smart Life or a Tuya-based OEM app
-such as Kojima Home). Tokens live in a JSON file readable only by the user; the
-SDK refreshes them and the new token is written back.
+Each account is one login into one Tuya app (Smart Life or Tuya Smart). Tokens live in
+a JSON file readable only by the user; the SDK refreshes them and the new token is
+written back.
 """
 
 from __future__ import annotations
@@ -18,16 +18,15 @@ from typing import Any
 from tuya_sharing import LoginControl, Manager, SharingTokenListener
 
 # Client ID of the official Home Assistant Tuya integration. The QR login of
-# tuya-device-sharing-sdk is issued to it; Tuya accepts it for Smart Life,
-# Tuya Smart and Tuya OEM apps.
+# tuya-device-sharing-sdk is issued to it.
 CLIENT_ID = "HA_3y9q4ak7g4ephrvke"
 
-# App URL schemes known to work with the QR login.
+# App URL schemes whose apps confirm the QR login. Branded Tuya apps (for example
+# Kojima Home) get a QR code from the API too, but their scanner answers "Please use
+# the designated APP to scan the code to log in" and the login never completes.
 KNOWN_APPS = {
     "smartlife": "Smart Life",
     "tuyaSmart": "Tuya Smart",
-    "kojimahome": "Kojima Home",
-    "ekfgrouphomeconnect": "EKF Connect Home",
 }
 
 _TOKEN_KEYS = ("t", "uid", "expire_time", "access_token", "refresh_token")

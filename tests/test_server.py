@@ -97,7 +97,7 @@ async def test_list_accounts_hides_tokens(two_accounts):
     out = json.loads(await server.list_accounts())
     assert [a["account"] for a in out] == ["kojima", "smartlife"]
     assert all("token" not in a and "user_code" not in a for a in out)
-    assert out[0]["app_name"] == "Kojima Home"
+    assert out[0]["app_name"] == "kojimahome"  # not a supported app: raw scheme
 
 
 async def test_list_devices_spans_accounts_and_filters(two_accounts):

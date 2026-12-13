@@ -205,7 +205,7 @@ def _list_scenes_sync(account: str) -> list[dict[str, Any]]:
 
 @mcp.tool(annotations=READ_ONLY)
 async def list_accounts() -> str:
-    """List connected Tuya app accounts (Smart Life, Kojima Home, EKF Connect Home...)."""
+    """List connected Tuya app accounts (Smart Life, Tuya Smart)."""
     info = sessions.info()
     return json.dumps(
         [
