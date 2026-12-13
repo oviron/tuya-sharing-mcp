@@ -1,0 +1,32 @@
+[project]
+name = "tuya-sharing-mcp"
+version = "0.1.0"
+description = "MCP server for Tuya Smart Life and Tuya-based OEM apps (Kojima Home, EKF Connect Home) via QR login"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp>=1.2.0",
+    "tuya-device-sharing-sdk>=0.2.15,<0.3",
+    "cryptography>=42",
+    "segno>=1.6",
+]
+
+[project.scripts]
+tuya-sharing-mcp = "tuya_sharing_mcp.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.6"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 99
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "BLE", "SIM"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
