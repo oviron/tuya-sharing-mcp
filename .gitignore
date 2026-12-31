@@ -4,3 +4,5 @@ __pycache__/
 dist/
 *.png
 accounts.json
+.pytest_cache/
+.ruff_cache/
