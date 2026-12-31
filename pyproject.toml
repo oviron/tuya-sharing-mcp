@@ -1,14 +1,15 @@
 [project]
 name = "tuya-sharing-mcp"
-version = "0.1.0"
+version = "0.1.1"
 description = "MCP server for Tuya devices in Smart Life and Tuya Smart: QR login, no Tuya developer account"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
 dependencies = [
-    "mcp>=1.2.0",
+    "mcp>=1.21.1",
     "tuya-device-sharing-sdk>=0.2.15,<0.3",
     "cryptography>=42",
+    "requests>=2.31",
     "segno>=1.6",
 ]
 
