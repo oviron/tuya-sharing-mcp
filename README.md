@@ -222,16 +222,16 @@ Without `logout`, uninstalling does not end the login at Tuya; see [above](#secu
 
 ## Troubleshooting
 
-| Message                              | What to do                                                                                                                        |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| `no accounts configured`             | Run `tuya-sharing-mcp login my-home --app smartlife --user-code YOUR_CODE`, see [Sign in](#sign-in).                              |
-| `QR login refused for app ...`       | Check `--app` (`smartlife` or `tuyaSmart`, case matters) and the user code.                                                       |
-| `Please use the designated APP`      | You scanned the code in another app. Use the one named in `--app`; branded apps are not supported.                                |
-| `QR login was not confirmed in time` | Run `login` again, with a larger `--timeout` if you need more time.                                                               |
-| `device does not accept ...`         | The message lists the accepted codes. Value ranges are in `get_device` under `functions`.                                         |
-| `Tuya did not end the login`         | The account is kept so that you can try `logout` again. `logout NAME --local` removes it from this computer only.                 |
-| `Tuya refused: CODE ...`             | Tuya's own code and text. If it is about the token or the login, run `login` again with the same name and restart the MCP server. |
-| `request to Tuya failed: ...`        | No connection to Tuya, or no answer in time. Check the network and try again.                                                     |
+| Message                              | What to do                                                                                                                                     |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `no accounts configured`             | Run `tuya-sharing-mcp login my-home --app smartlife --user-code YOUR_CODE`, see [Sign in](#sign-in).                                           |
+| `QR login refused for app ...`       | Check `--app` (`smartlife` or `tuyaSmart`, case matters) and the user code.                                                                    |
+| `Please use the designated APP`      | You scanned the code in another app. Use the one named in `--app`; branded apps are not supported.                                             |
+| `QR login was not confirmed in time` | Run `login` again, with a larger `--timeout` if you need more time.                                                                            |
+| `device does not accept ...`         | The message lists the accepted codes. Value ranges are in `get_device` under `functions`.                                                      |
+| `Tuya did not end the login`         | The account is kept so that you can try `logout` again. `logout NAME --local` removes it from this computer only.                              |
+| `Tuya refused: CODE ...`             | Tuya's own code and text. If it is about the token or the login, run `login` again with the same name and restart the MCP server.              |
+| `request to Tuya failed: ...`        | No connection to Tuya, or no answer in time. Check the network. A command or scene may still have run: look at the device before repeating it. |
 
 If the client cannot start the server at all, use the full path to the command, as in the Claude Desktop example.
 

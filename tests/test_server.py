@@ -191,15 +191,12 @@ async def test_error_text_reaches_the_client(two_accounts):
             "request to Tuya failed: ConnectionError",
         ),
         (requests.ReadTimeout("read timed out"), "request to Tuya failed: ReadTimeout"),
-        (None, "Tuya answered with an HTTP error"),
-        (KeyError("ownerId"), "KeyError: 'ownerId'"),
+        (ValueError("SECRET"), "unexpected ValueError"),
     ],
 )
 async def test_cloud_failure_reaches_the_client(two_accounts, monkeypatch, answer, reason):
     def get(path, params=None):
-        if isinstance(answer, Exception):
-            raise answer
-        return answer
+        raise answer
 
     monkeypatch.setattr(two_accounts[0]["smartlife"], "get", get)
     text = await _error_text("list_homes", {"account": "smartlife"})
@@ -296,3 +293,20 @@ def test_failed_logout_keeps_the_account_unless_local(tuya_api, answer):
     tuya_api.posts.clear()
     accounts.logout("one", tuya_api.cfg, local=True)
     assert tuya_api.posts == [] and list(accounts.load_accounts(tuya_api.cfg)) == ["two"]
+
+
+@pytest.mark.parametrize(
+    ("tool", "args"),
+    [
+        ("list_homes", {}),
+        ("get_device", {"device_id": "d1"}),
+        ("send_commands", {"device_id": "d1", "commands": [{"code": "x", "value": 1}]}),
+        ("run_scene", {"account": "one", "home_id": "1", "scene_id": "s"}),
+    ],
+)
+async def test_http_error_reaches_the_client(tuya_api, monkeypatch, tool, args):
+    tuya_api.answer = None  # what the SDK returns for one
+    monkeypatch.setattr(CustomerApi, "get", lambda self, path, params=None: None)
+    monkeypatch.setattr(server, "sessions", accounts.Sessions(tuya_api.cfg))
+    monkeypatch.setattr(server, "_device_account", {"d1": "one"})
+    assert "Tuya answered with an HTTP error" in await _error_text(tool, args)

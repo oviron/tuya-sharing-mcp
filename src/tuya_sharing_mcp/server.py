@@ -28,7 +28,7 @@ except ImportError:  # mcp 1.x
         return server
 
 
-from .accounts import KNOWN_APPS, AccountError, Sessions
+from .accounts import KNOWN_APPS, AccountError, HttpError, Sessions
 
 
 class TuyaError(ToolError):
@@ -52,7 +52,7 @@ def _tool(annotations: ToolAnnotations) -> Callable[[Callable], Callable]:
                 return await fn(*args, **kwargs)
             except ToolError:
                 raise
-            except AccountError as exc:
+            except (AccountError, HttpError) as exc:
                 raise TuyaError(str(exc)) from exc
             except ApiRequestException as exc:
                 raise TuyaError(f"Tuya refused: {exc.error_code} {exc.error_message}") from exc
@@ -60,7 +60,7 @@ def _tool(annotations: ToolAnnotations) -> Callable[[Callable], Callable]:
                 # Not str(exc): it holds the request URL, and some URLs hold a token.
                 raise TuyaError(f"request to Tuya failed: {type(exc).__name__}") from exc
             except Exception as exc:
-                raise TuyaError(f"{type(exc).__name__}: {exc}") from exc
+                raise TuyaError(f"unexpected {type(exc).__name__}") from exc
 
         return mcp.tool(annotations=annotations)(run)
 
@@ -83,9 +83,7 @@ def _status(raw: list[dict[str, Any]] | dict[str, Any]) -> dict[str, Any]:
     return {s["code"]: s.get("value") for s in raw if "code" in s}
 
 
-def _check(response: dict[str, Any] | None, what: str) -> Any:
-    if response is None:  # the SDK logs the HTTP status and drops it
-        raise TuyaError(f"{what} failed: Tuya answered with an HTTP error")
+def _check(response: dict[str, Any], what: str) -> Any:
     if not response.get("success"):
         raise TuyaError(f"{what} failed: {response.get('code')} {response.get('msg')}")
     return response.get("result")

@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- A failed tool call tells the agent the reason: Tuya's refusal with its code, a network failure, an HTTP error. With MCP SDK 2.x the agent saw only `Error executing tool`. The text of a network failure leaves out the request URL, which can hold a token.
+- A failed tool call tells the agent the reason: Tuya's refusal with its code, a network failure, an HTTP error. With MCP SDK 2.x the agent saw only `Error executing tool`. A network failure is named by its type only, because its text can hold a token.
 
 ## [0.1.1] - 2026-12-31
 
