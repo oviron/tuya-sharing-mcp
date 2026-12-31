@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import json
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from importlib.metadata import version
 from typing import Annotated, Any
 
 from mcp.types import ToolAnnotations
 from pydantic import Field
+from requests import RequestException
+from tuya_sharing.exceptions import ApiRequestException
 
 try:  # mcp >= 2: FastMCP was renamed to MCPServer
     from mcp.server.mcpserver import MCPServer
@@ -36,6 +40,33 @@ CONTROL = ToolAnnotations(destructiveHint=True, idempotentHint=False, openWorldH
 
 mcp = MCPServer("tuya-sharing", version=version("tuya-sharing-mcp"))
 sessions = Sessions()
+
+
+def _tool(annotations: ToolAnnotations) -> Callable[[Callable], Callable]:
+    """Register a tool whose errors reach the client: the SDK hides all but ToolError."""
+
+    def decorator(fn: Callable[..., Awaitable[str]]) -> Callable[..., Awaitable[str]]:
+        @functools.wraps(fn)
+        async def run(*args: Any, **kwargs: Any) -> str:
+            try:
+                return await fn(*args, **kwargs)
+            except ToolError:
+                raise
+            except AccountError as exc:
+                raise TuyaError(str(exc)) from exc
+            except ApiRequestException as exc:
+                raise TuyaError(f"Tuya refused: {exc.error_code} {exc.error_message}") from exc
+            except RequestException as exc:
+                # Not str(exc): it holds the request URL, and some URLs hold a token.
+                raise TuyaError(f"request to Tuya failed: {type(exc).__name__}") from exc
+            except Exception as exc:
+                raise TuyaError(f"{type(exc).__name__}: {exc}") from exc
+
+        return mcp.tool(annotations=annotations)(run)
+
+    return decorator
+
+
 # device id -> account name, filled by listings
 _device_account: dict[str, str] = {}
 
@@ -52,7 +83,9 @@ def _status(raw: list[dict[str, Any]] | dict[str, Any]) -> dict[str, Any]:
     return {s["code"]: s.get("value") for s in raw if "code" in s}
 
 
-def _check(response: dict[str, Any], what: str) -> Any:
+def _check(response: dict[str, Any] | None, what: str) -> Any:
+    if response is None:  # the SDK logs the HTTP status and drops it
+        raise TuyaError(f"{what} failed: Tuya answered with an HTTP error")
     if not response.get("success"):
         raise TuyaError(f"{what} failed: {response.get('code')} {response.get('msg')}")
     return response.get("result")
@@ -69,15 +102,8 @@ def _accounts(account: str) -> list[str]:
     return [account]
 
 
-def _manager(name: str):
-    try:
-        return sessions.manager(name)
-    except AccountError as exc:
-        raise TuyaError(str(exc)) from exc
-
-
 def _homes(name: str) -> list[dict[str, str]]:
-    api = _manager(name).customer_api
+    api = sessions.manager(name).customer_api
     result = _check(api.get("/v1.0/m/life/users/homes"), f"{name}: list homes")
     return [{"id": str(h["ownerId"]), "name": h["name"]} for h in result]
 
@@ -85,7 +111,7 @@ def _homes(name: str) -> list[dict[str, str]]:
 def _list_devices_sync(account: str, home: str) -> list[dict[str, Any]]:
     out = []
     for name in _accounts(account):
-        api = _manager(name).customer_api
+        api = sessions.manager(name).customer_api
         for h in _homes(name):
             if home and home not in (h["id"], h["name"]):
                 continue
@@ -130,7 +156,7 @@ def _values(raw: Any) -> Any:
 
 def _get_device_sync(device_id: str) -> dict[str, Any]:
     name = _find_account(device_id)
-    m = _manager(name)
+    m = sessions.manager(name)
     devices = m.device_repository.query_devices_by_ids([device_id])
     if not devices:
         raise TuyaError(f"device {device_id!r} not returned by account {name!r}")
@@ -168,7 +194,7 @@ def _send_commands_sync(device_id: str, commands: list[dict[str, Any]]) -> dict[
     if not commands:
         raise TuyaError("commands must not be empty")
     name = _find_account(device_id)
-    m = _manager(name)
+    m = sessions.manager(name)
     devices = m.device_repository.query_devices_by_ids([device_id])
     if not devices:
         raise TuyaError(f"device {device_id!r} not returned by account {name!r}")
@@ -190,7 +216,7 @@ def _send_commands_sync(device_id: str, commands: list[dict[str, Any]]) -> dict[
 def _list_scenes_sync(account: str) -> list[dict[str, Any]]:
     out = []
     for name in _accounts(account):
-        api = _manager(name).customer_api
+        api = sessions.manager(name).customer_api
         for h in _homes(name):
             result = _check(
                 api.get("/v1.0/m/scene/ha/home/scenes", {"homeId": h["id"]}),
@@ -210,7 +236,7 @@ def _list_scenes_sync(account: str) -> list[dict[str, Any]]:
     return out
 
 
-@mcp.tool(annotations=READ_ONLY)
+@_tool(READ_ONLY)
 async def list_accounts() -> str:
     """List connected Tuya app accounts (Smart Life, Tuya Smart)."""
     info = sessions.info()
@@ -228,7 +254,7 @@ async def list_accounts() -> str:
     )
 
 
-@mcp.tool(annotations=READ_ONLY)
+@_tool(READ_ONLY)
 async def list_homes(
     account: Annotated[str, Field(description="Account name; empty: all accounts")] = "",
 ) -> str:
@@ -240,7 +266,7 @@ async def list_homes(
     return json.dumps(await asyncio.to_thread(run), ensure_ascii=False)
 
 
-@mcp.tool(annotations=READ_ONLY)
+@_tool(READ_ONLY)
 async def list_devices(
     account: Annotated[str, Field(description="Account name; empty: all accounts")] = "",
     home: Annotated[str, Field(description="Home name or ID; empty: all homes")] = "",
@@ -251,13 +277,13 @@ async def list_devices(
     )
 
 
-@mcp.tool(annotations=READ_ONLY)
+@_tool(READ_ONLY)
 async def get_device(device_id: str) -> str:
     """Device details: room, product, online, status, and the commands it accepts."""
     return json.dumps(await asyncio.to_thread(_get_device_sync, device_id), ensure_ascii=False)
 
 
-@mcp.tool(annotations=CONTROL)
+@_tool(CONTROL)
 async def send_commands(
     device_id: str,
     commands: Annotated[
@@ -274,7 +300,7 @@ async def send_commands(
     )
 
 
-@mcp.tool(annotations=READ_ONLY)
+@_tool(READ_ONLY)
 async def list_scenes(
     account: Annotated[str, Field(description="Account name; empty: all accounts")] = "",
 ) -> str:
@@ -282,14 +308,14 @@ async def list_scenes(
     return json.dumps(await asyncio.to_thread(_list_scenes_sync, account), ensure_ascii=False)
 
 
-@mcp.tool(annotations=CONTROL)
+@_tool(CONTROL)
 async def run_scene(account: str, home_id: str, scene_id: str) -> str:
     """Run a tap-to-run scene. Changes the real state of its devices."""
 
     def run():
         _accounts(account)
         result = _check(
-            _manager(account).customer_api.post(
+            sessions.manager(account).customer_api.post(
                 "/v1.0/m/scene/ha/trigger", None, {"homeId": home_id, "sceneId": scene_id}
             ),
             f"run scene {scene_id}",

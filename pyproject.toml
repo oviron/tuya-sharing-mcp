@@ -1,6 +1,6 @@
 [project]
 name = "tuya-sharing-mcp"
-version = "0.1.1"
+version = "0.1.2"
 description = "MCP server for Tuya devices in Smart Life and Tuya Smart: QR login, no Tuya developer account"
 readme = "README.md"
 license = "MIT"

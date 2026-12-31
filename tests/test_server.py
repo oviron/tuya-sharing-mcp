@@ -8,6 +8,7 @@ from importlib.metadata import version
 from types import SimpleNamespace
 
 import pytest
+import requests
 from tuya_sharing.customerapi import CustomerApi
 from tuya_sharing.exceptions import ApiRequestException
 
@@ -164,15 +165,45 @@ async def test_list_scenes(two_accounts):
     ]
 
 
-async def test_error_text_reaches_the_client(two_accounts):
+async def _error_text(tool, args):
+    """What the client gets when a tool fails."""
     try:
-        result = await server.mcp.call_tool("list_devices", {"account": "nope"})
+        result = await server.mcp.call_tool(tool, args)
     except server.ToolError as exc:  # mcp 1.x raises
-        text = str(exc)
-    else:  # mcp 2.x returns an error result
-        assert result.is_error
-        text = result.content[0].text
-    assert "unknown account" in text
+        return str(exc)
+    assert result.is_error  # mcp 2.x returns an error result
+    return result.content[0].text
+
+
+async def test_error_text_reaches_the_client(two_accounts):
+    assert "unknown account" in await _error_text("list_devices", {"account": "nope"})
+
+
+@pytest.mark.parametrize(
+    ("answer", "reason"),
+    [
+        (
+            ApiRequestException(error_code=1010, error_message="token invalid"),
+            "Tuya refused: 1010 token invalid",
+        ),
+        (
+            requests.ConnectionError("Max retries exceeded with url: /v1.0/m/token/SECRET"),
+            "request to Tuya failed: ConnectionError",
+        ),
+        (requests.ReadTimeout("read timed out"), "request to Tuya failed: ReadTimeout"),
+        (None, "Tuya answered with an HTTP error"),
+        (KeyError("ownerId"), "KeyError: 'ownerId'"),
+    ],
+)
+async def test_cloud_failure_reaches_the_client(two_accounts, monkeypatch, answer, reason):
+    def get(path, params=None):
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(two_accounts[0]["smartlife"], "get", get)
+    text = await _error_text("list_homes", {"account": "smartlife"})
+    assert reason in text and "SECRET" not in text
 
 
 def test_token_refresh_is_saved(two_accounts):
