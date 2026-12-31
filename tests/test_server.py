@@ -1,9 +1,15 @@
 import json
 import os
 import stat
+import subprocess
+import sys
+import time
+from importlib.metadata import version
 from types import SimpleNamespace
 
 import pytest
+from tuya_sharing.customerapi import CustomerApi
+from tuya_sharing.exceptions import ApiRequestException
 
 from tuya_sharing_mcp import accounts, server
 
@@ -90,7 +96,6 @@ def two_accounts(monkeypatch, tmp_path):
 def test_account_file_is_private(two_accounts):
     _, cfg = two_accounts
     assert stat.S_IMODE(os.stat(cfg).st_mode) == 0o600
-    assert stat.S_IMODE(os.stat(cfg.parent).st_mode) == 0o700
 
 
 async def test_list_accounts_hides_tokens(two_accounts):
@@ -175,3 +180,88 @@ def test_token_refresh_is_saved(two_accounts):
     tok = {"t": 1, "uid": "u", "expire_time": 7200, "access_token": "a2", "refresh_token": "r2"}
     accounts._SaveToken("kojima", cfg).update_token(tok)
     assert accounts.load_accounts(cfg)["kojima"]["token"] == tok
+
+
+def test_server_reports_its_version():
+    init = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": {"name": "test", "version": "0"},
+        },
+    }
+    with subprocess.Popen(
+        [sys.executable, "-m", "tuya_sharing_mcp.cli"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as proc:
+        proc.stdin.write(json.dumps(init) + "\n")
+        proc.stdin.flush()
+        info = json.loads(proc.stdout.readline())["result"]["serverInfo"]
+        proc.stdin.close()
+    assert info["version"] == version("tuya-sharing-mcp")
+
+
+def test_only_a_new_folder_is_made_private(tmp_path):
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    shared.chmod(0o755)
+    for folder, mode in ((shared, 0o755), (tmp_path / "new", 0o700)):
+        path = folder / "account.json"
+        accounts.save_account("a", {}, path)
+        assert stat.S_IMODE(folder.stat().st_mode) == mode
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+@pytest.fixture
+def tuya_api(monkeypatch, tmp_path):
+    """One stored account and a fake Tuya answering the SDK's own requests."""
+    cfg = tmp_path / "accounts.json"
+    token = {
+        "t": int(time.time() * 1000),
+        "uid": "u",
+        "expire_time": 7200,
+        "access_token": "a",
+        "refresh_token": "r",
+    }
+    for name in ("one", "two"):
+        accounts.save_account(
+            name,
+            {"app": "smartlife", "user_code": "c", "terminal_id": f"t-{name}", "endpoint": "e"}
+            | {"token": token},
+            cfg,
+        )
+    api = SimpleNamespace(cfg=cfg, posts=[], answer={"success": True, "result": True})
+
+    def post(self, path, params=None, body=None):
+        api.posts.append((path, body))
+        if isinstance(api.answer, Exception):
+            raise api.answer
+        return api.answer
+
+    monkeypatch.setattr(CustomerApi, "post", post)
+    return api
+
+
+def test_logout_expires_the_login_and_forgets_the_account(tuya_api):
+    accounts.logout("one", tuya_api.cfg)
+    body = {"accessToken": "a", "terminalId": "t-one"}
+    assert tuya_api.posts == [("/v1.0/m/token/terminal/expire", body)]
+    assert list(accounts.load_accounts(tuya_api.cfg)) == ["two"]
+
+
+@pytest.mark.parametrize(
+    "answer", [None, ApiRequestException(error_code=1010, error_message="token invalid")]
+)
+def test_failed_logout_keeps_the_account_unless_local(tuya_api, answer):
+    tuya_api.answer = answer
+    with pytest.raises(accounts.AccountError, match="did not end the login"):
+        accounts.logout("one", tuya_api.cfg)
+    assert "one" in accounts.load_accounts(tuya_api.cfg)
+    tuya_api.posts.clear()
+    accounts.logout("one", tuya_api.cfg, local=True)
+    assert tuya_api.posts == [] and list(accounts.load_accounts(tuya_api.cfg)) == ["two"]

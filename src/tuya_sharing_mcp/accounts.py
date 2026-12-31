@@ -15,7 +15,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from requests import RequestException
 from tuya_sharing import LoginControl, Manager, SharingTokenListener
+from tuya_sharing.exceptions import TuyaSDKException
 
 # Client ID of the official Home Assistant Tuya integration. The QR login of
 # tuya-device-sharing-sdk is issued to it.
@@ -53,14 +55,16 @@ def load_accounts(path: Path | None = None) -> dict[str, dict[str, Any]]:
     return json.loads(path.read_text())
 
 
-def save_account(name: str, data: dict[str, Any], path: Path | None = None) -> None:
-    """Write one account atomically; the file and its folder stay private."""
+def save_account(name: str, data: dict[str, Any] | None, path: Path | None = None) -> None:
+    """Write one account atomically, or remove it if `data` is None. The file stays private."""
     path = path or config_path()
     with _lock:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        os.chmod(path.parent, 0o700)
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         accounts = load_accounts(path)
-        accounts[name] = data
+        if data is None:
+            accounts.pop(name, None)
+        else:
+            accounts[name] = data
         tmp = path.with_suffix(".tmp")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w") as f:
@@ -124,6 +128,33 @@ class _SaveToken(SharingTokenListener):
         if data is not None:
             data["token"] = {k: token_info[k] for k in _TOKEN_KEYS}
             save_account(self.name, data, self.path)
+
+
+def logout(name: str, path: Path | None = None, local: bool = False) -> None:
+    """Expire the login at Tuya, then forget the account; `local` skips Tuya."""
+    if name not in load_accounts(path):
+        raise AccountError(f"unknown account {name!r}; known: {sorted(load_accounts(path))}")
+    if not local:
+        manager = Sessions(path).manager(name)
+        post, answers = manager.customer_api.post, []
+
+        def recorded(*args: Any) -> Any:
+            answers.append(post(*args))
+            return answers[-1]
+
+        manager.customer_api.post = recorded  # unload() drops the answer, which may be a failure
+        try:
+            manager.unload()
+        except (TuyaSDKException, RequestException) as exc:
+            answers, reason = [], str(exc)
+        else:
+            reason = "no confirmation from Tuya"
+        if not (answers and answers[-1] and answers[-1].get("success")):
+            raise AccountError(
+                f"Tuya did not end the login: {reason}. The account is kept; "
+                "`logout --local` removes it from this computer only"
+            )
+    save_account(name, None, path)
 
 
 class Sessions:

@@ -1,11 +1,19 @@
-"""Command line: run the MCP server (default), log in, list accounts."""
+"""Command line: run the MCP server (default), log in and out, list accounts."""
 
 from __future__ import annotations
 
 import argparse
 import sys
 
-from .accounts import KNOWN_APPS, AccountError, config_path, load_accounts, start_login, wait_login
+from .accounts import (
+    KNOWN_APPS,
+    AccountError,
+    config_path,
+    load_accounts,
+    logout,
+    start_login,
+    wait_login,
+)
 
 
 def _login(args: argparse.Namespace) -> int:
@@ -32,7 +40,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tuya-sharing-mcp", description=__doc__)
     sub = parser.add_subparsers(dest="cmd")
     p = sub.add_parser("login", help="log in to a Tuya app account by QR code")
-    p.add_argument("name", help="account name to store, e.g. smartlife or kojima")
+    p.add_argument("name", help="account name to store, e.g. smartlife")
     p.add_argument(
         "--app",
         required=True,
@@ -45,12 +53,21 @@ def main(argv: list[str] | None = None) -> int:
     )
     p.add_argument("--png", help="save the QR code as PNG instead of printing it")
     p.add_argument("--timeout", type=float, default=600, help="seconds to wait (default 600)")
+    p = sub.add_parser("logout", help="end the login at Tuya and remove the account")
+    p.add_argument("name", help="stored account name")
+    p.add_argument(
+        "--local", action="store_true", help="only remove it from this computer, without Tuya"
+    )
     sub.add_parser("accounts", help="list stored accounts")
     args = parser.parse_args(argv)
 
     try:
         if args.cmd == "login":
             return _login(args)
+        if args.cmd == "logout":
+            logout(args.name, local=args.local)
+            print(f"Logged out: account {args.name!r} removed", file=sys.stderr)
+            return 0
         if args.cmd == "accounts":
             for name, a in sorted(load_accounts().items()):
                 print(f"{name}\t{a['app']}\t{a['endpoint']}")

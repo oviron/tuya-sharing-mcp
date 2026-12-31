@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 from datetime import UTC, datetime
+from importlib.metadata import version
 from typing import Annotated, Any
 
 from mcp.types import ToolAnnotations
@@ -14,8 +15,14 @@ try:  # mcp >= 2: FastMCP was renamed to MCPServer
     from mcp.server.mcpserver import MCPServer
     from mcp.server.mcpserver.exceptions import ToolError
 except ImportError:  # mcp 1.x
-    from mcp.server.fastmcp import FastMCP as MCPServer
+    from mcp.server.fastmcp import FastMCP
     from mcp.server.fastmcp.exceptions import ToolError
+
+    def MCPServer(name: str, version: str) -> FastMCP:  # noqa: N802
+        server = FastMCP(name)
+        server._mcp_server.version = version  # FastMCP has no argument for it
+        return server
+
 
 from .accounts import KNOWN_APPS, AccountError, Sessions
 
@@ -27,7 +34,7 @@ class TuyaError(ToolError):
 READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=True)
 CONTROL = ToolAnnotations(destructiveHint=True, idempotentHint=False, openWorldHint=True)
 
-mcp = MCPServer("tuya-sharing")
+mcp = MCPServer("tuya-sharing", version=version("tuya-sharing-mcp"))
 sessions = Sessions()
 # device id -> account name, filled by listings
 _device_account: dict[str, str] = {}
