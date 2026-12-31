@@ -1,7 +1,7 @@
 [project]
 name = "tuya-sharing-mcp"
 version = "0.1.0"
-description = "MCP server for Tuya Smart Life and Tuya-based OEM apps (Kojima Home, EKF Connect Home) via QR login"
+description = "MCP server for Tuya devices in Smart Life and Tuya Smart: QR login, no Tuya developer account"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
@@ -11,6 +11,11 @@ dependencies = [
     "cryptography>=42",
     "segno>=1.6",
 ]
+
+[project.urls]
+Repository = "https://github.com/oviron/tuya-sharing-mcp"
+Changelog = "https://github.com/oviron/tuya-sharing-mcp/blob/main/CHANGELOG.md"
+Issues = "https://github.com/oviron/tuya-sharing-mcp/issues"
 
 [project.scripts]
 tuya-sharing-mcp = "tuya_sharing_mcp.cli:main"
