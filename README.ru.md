@@ -61,13 +61,13 @@ uv tool install git+https://github.com/oviron/tuya-sharing-mcp
 
 Если после этого терминал не находит команду, выполните `uv tool update-shell` и откройте новое окно.
 
-Чтобы остаться на одной версии, добавьте в конец адреса её тег: `@v0.1.1`. В
+Чтобы остаться на одной версии, добавьте в конец адреса её тег: `@v0.1.2`. В
 [релизах](https://github.com/oviron/tuya-sharing-mcp/releases) лежат также wheel, `SHA256SUMS` и подтверждение сборки,
 которое можно проверить через GitHub CLI:
 
 ```bash
-gh release download v0.1.1 --repo oviron/tuya-sharing-mcp --pattern '*.whl'
-gh attestation verify tuya_sharing_mcp-0.1.1-py3-none-any.whl --repo oviron/tuya-sharing-mcp
+gh release download v0.1.2 --repo oviron/tuya-sharing-mcp --pattern '*.whl'
+gh attestation verify tuya_sharing_mcp-0.1.2-py3-none-any.whl --repo oviron/tuya-sharing-mcp
 ```
 
 ## Вход
@@ -223,14 +223,16 @@ rm -r ~/.config/tuya-sharing-mcp
 
 ## Если что-то не работает
 
-| Сообщение                            | Что делать                                                                                                        |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| `no accounts configured`             | Выполните `tuya-sharing-mcp login my-home --app smartlife --user-code ВАШ_КОД`, см. [Вход](#вход).                |
-| `QR login refused for app ...`       | Проверьте `--app` (`smartlife` или `tuyaSmart`, регистр важен) и код пользователя.                                |
-| `Please use the designated APP`      | Код отсканирован другим приложением. Нужно то, что указано в `--app`; фирменные приложения не поддерживаются.     |
-| `QR login was not confirmed in time` | Запустите `login` ещё раз; если не хватает времени, увеличьте `--timeout`.                                        |
-| `device does not accept ...`         | В сообщении перечислены допустимые коды. Диапазоны значений — в `get_device`, поле `functions`.                   |
-| `Tuya did not end the login`         | Аккаунт сохранён, чтобы можно было повторить `logout`. `logout ИМЯ --local` удалит его только с этого компьютера. |
+| Сообщение                            | Что делать                                                                                                                                               |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `no accounts configured`             | Выполните `tuya-sharing-mcp login my-home --app smartlife --user-code ВАШ_КОД`, см. [Вход](#вход).                                                       |
+| `QR login refused for app ...`       | Проверьте `--app` (`smartlife` или `tuyaSmart`, регистр важен) и код пользователя.                                                                       |
+| `Please use the designated APP`      | Код отсканирован другим приложением. Нужно то, что указано в `--app`; фирменные приложения не поддерживаются.                                            |
+| `QR login was not confirmed in time` | Запустите `login` ещё раз; если не хватает времени, увеличьте `--timeout`.                                                                               |
+| `device does not accept ...`         | В сообщении перечислены допустимые коды. Диапазоны значений — в `get_device`, поле `functions`.                                                          |
+| `Tuya did not end the login`         | Аккаунт сохранён, чтобы можно было повторить `logout`. `logout ИМЯ --local` удалит его только с этого компьютера.                                        |
+| `Tuya refused: КОД ...`              | Код и текст самой Tuya. Если речь о токене или входе, выполните `login` с тем же именем и перезапустите MCP-сервер.                                      |
+| `request to Tuya failed: ...`        | Нет связи с Tuya или ответ не пришёл вовремя. Проверьте сеть. Команда или сценарий могли выполниться: перед повтором посмотрите на состояние устройства. |
 
 Если клиент вообще не может запустить сервер, укажите полный путь к команде, как в примере для Claude Desktop.
 

@@ -8,6 +8,7 @@ from importlib.metadata import version
 from types import SimpleNamespace
 
 import pytest
+import requests
 from tuya_sharing.customerapi import CustomerApi
 from tuya_sharing.exceptions import ApiRequestException
 
@@ -164,15 +165,42 @@ async def test_list_scenes(two_accounts):
     ]
 
 
-async def test_error_text_reaches_the_client(two_accounts):
+async def _error_text(tool, args):
+    """What the client gets when a tool fails."""
     try:
-        result = await server.mcp.call_tool("list_devices", {"account": "nope"})
+        result = await server.mcp.call_tool(tool, args)
     except server.ToolError as exc:  # mcp 1.x raises
-        text = str(exc)
-    else:  # mcp 2.x returns an error result
-        assert result.is_error
-        text = result.content[0].text
-    assert "unknown account" in text
+        return str(exc)
+    assert result.is_error  # mcp 2.x returns an error result
+    return result.content[0].text
+
+
+async def test_error_text_reaches_the_client(two_accounts):
+    assert "unknown account" in await _error_text("list_devices", {"account": "nope"})
+
+
+@pytest.mark.parametrize(
+    ("answer", "reason"),
+    [
+        (
+            ApiRequestException(error_code=1010, error_message="token invalid"),
+            "Tuya refused: 1010 token invalid",
+        ),
+        (
+            requests.ConnectionError("Max retries exceeded with url: /v1.0/m/token/SECRET"),
+            "request to Tuya failed: ConnectionError",
+        ),
+        (requests.ReadTimeout("read timed out"), "request to Tuya failed: ReadTimeout"),
+        (ValueError("SECRET"), "unexpected ValueError"),
+    ],
+)
+async def test_cloud_failure_reaches_the_client(two_accounts, monkeypatch, answer, reason):
+    def get(path, params=None):
+        raise answer
+
+    monkeypatch.setattr(two_accounts[0]["smartlife"], "get", get)
+    text = await _error_text("list_homes", {"account": "smartlife"})
+    assert reason in text and "SECRET" not in text
 
 
 def test_token_refresh_is_saved(two_accounts):
@@ -265,3 +293,20 @@ def test_failed_logout_keeps_the_account_unless_local(tuya_api, answer):
     tuya_api.posts.clear()
     accounts.logout("one", tuya_api.cfg, local=True)
     assert tuya_api.posts == [] and list(accounts.load_accounts(tuya_api.cfg)) == ["two"]
+
+
+@pytest.mark.parametrize(
+    ("tool", "args"),
+    [
+        ("list_homes", {}),
+        ("get_device", {"device_id": "d1"}),
+        ("send_commands", {"device_id": "d1", "commands": [{"code": "x", "value": 1}]}),
+        ("run_scene", {"account": "one", "home_id": "1", "scene_id": "s"}),
+    ],
+)
+async def test_http_error_reaches_the_client(tuya_api, monkeypatch, tool, args):
+    tuya_api.answer = None  # what the SDK returns for one
+    monkeypatch.setattr(CustomerApi, "get", lambda self, path, params=None: None)
+    monkeypatch.setattr(server, "sessions", accounts.Sessions(tuya_api.cfg))
+    monkeypatch.setattr(server, "_device_account", {"d1": "one"})
+    assert "Tuya answered with an HTTP error" in await _error_text(tool, args)

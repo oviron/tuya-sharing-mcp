@@ -11,12 +11,14 @@ import json
 import os
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from requests import RequestException
 from tuya_sharing import LoginControl, Manager, SharingTokenListener
+from tuya_sharing.customerapi import CustomerApi
 from tuya_sharing.exceptions import TuyaSDKException
 
 # Client ID of the official Home Assistant Tuya integration. The QR login of
@@ -36,6 +38,25 @@ _TOKEN_KEYS = ("t", "uid", "expire_time", "access_token", "refresh_token")
 
 class AccountError(RuntimeError):
     """Configuration or login problem with an account."""
+
+
+class HttpError(TuyaSDKException):
+    """Tuya answered with an HTTP error."""
+
+
+def _raise_http_errors(api: CustomerApi) -> None:
+    """The SDK logs an HTTP error and returns None, which its own callers then trip over."""
+
+    def checked(request: Callable[..., Any]) -> Callable[..., Any]:
+        def call(*args: Any, **kwargs: Any) -> Any:
+            response = request(*args, **kwargs)
+            if response is None:
+                raise HttpError("Tuya answered with an HTTP error")
+            return response
+
+        return call
+
+    api.get, api.post = checked(api.get), checked(api.post)
 
 
 def config_path() -> Path:
@@ -189,4 +210,5 @@ class Sessions:
                     a["token"],
                     _SaveToken(name, self.path),
                 )
+                _raise_http_errors(self._managers[name].customer_api)
             return self._managers[name]

@@ -4,6 +4,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-31
+
+### Fixed
+
+- A failed tool call tells the agent the reason: Tuya's refusal with its code, a network failure, an HTTP error. With MCP SDK 2.x the agent saw only `Error executing tool`. A network failure is named by its type only, because its text can hold a token.
+
 ## [0.1.1] - 2026-12-31
 
 ### Added
@@ -29,6 +35,7 @@ First release.
 - `login` by QR code without a Tuya developer account, with `--png` and `--timeout`; `accounts` lists the stored ones. Tokens are refreshed and saved automatically.
 - Support for MCP SDK 1.x and 2.x on Python 3.11 to 3.14.
 
-[Unreleased]: https://github.com/oviron/tuya-sharing-mcp/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/oviron/tuya-sharing-mcp/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/oviron/tuya-sharing-mcp/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/oviron/tuya-sharing-mcp/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/oviron/tuya-sharing-mcp/releases/tag/v0.1.0
