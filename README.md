@@ -33,10 +33,10 @@ The agent calls (example, the names are made up):
 
 ```text
 list_devices()
-  -> [{"account": "smartlife", "home": "Home", "id": "bf0example", "name": "Hallway lamp", "category": "dj",
+  -> [{"account": "my-home", "home": "Home", "id": "bf0example", "name": "Hallway lamp", "category": "dj",
        "product": "Bulb", "online": true, "sub_device": false, "status": {"switch_led": true}}]
 send_commands(device_id="bf0example", commands=[{"code": "switch_led", "value": false}])
-  -> {"account": "smartlife", "device_id": "bf0example",
+  -> {"account": "my-home", "device_id": "bf0example",
       "sent": [{"code": "switch_led", "value": false}], "result": true}
 ```
 
@@ -60,13 +60,13 @@ uv tool install git+https://github.com/oviron/tuya-sharing-mcp
 
 If the shell does not find the command afterwards, run `uv tool update-shell` and open a new terminal.
 
-To stay on one release, add its tag: `@v0.1.0` at the end of the address.
+To stay on one release, add its tag: `@v0.1.1` at the end of the address.
 [Releases](https://github.com/oviron/tuya-sharing-mcp/releases) also have the wheel, `SHA256SUMS` and a build
 attestation, which you can check with the GitHub CLI:
 
 ```bash
-gh release download v0.1.0 --repo oviron/tuya-sharing-mcp --pattern '*.whl'
-gh attestation verify tuya_sharing_mcp-0.1.0-py3-none-any.whl --repo oviron/tuya-sharing-mcp
+gh release download v0.1.1 --repo oviron/tuya-sharing-mcp --pattern '*.whl'
+gh attestation verify tuya_sharing_mcp-0.1.1-py3-none-any.whl --repo oviron/tuya-sharing-mcp
 ```
 
 ## Sign in
@@ -75,16 +75,16 @@ Find the user code in the app: **Profile > Settings > Account and Security > Use
 is called **Me**). Then:
 
 ```bash
-tuya-sharing-mcp login smartlife --app smartlife --user-code YOUR_CODE
+tuya-sharing-mcp login my-home --app smartlife --user-code YOUR_CODE
 tuya-sharing-mcp accounts
 ```
 
-The first `smartlife` is a name you choose for the account; `--app` is `smartlife` for Smart Life or `tuyaSmart` for
-Tuya Smart. The command prints a QR code. In the app open **Profile**, tap the scan icon at the top right, scan the code
-and confirm. `--png qr.png` saves the code as an image instead, `--timeout` sets how long to wait in seconds (600 by
-default).
+`my-home` is a name you choose for the account; `--app` is `smartlife` for Smart Life or `tuyaSmart` for Tuya Smart. The
+command prints a QR code. In the app open **Profile**, tap the scan icon at the top right, scan the code and confirm.
+`--png qr.png` saves the code as an image instead, `--timeout` sets how long to wait in seconds (600 by default).
 
-Repeat with another name to add one more account. `accounts` lists the stored ones.
+Repeat with another name to add one more account. `accounts` lists the stored ones. After signing in again under a name
+that is already in use, restart the MCP server or the client.
 
 The login is stored in `~/.config/tuya-sharing-mcp/accounts.json`, see [Security](#security-and-revoking-access).
 
@@ -186,9 +186,18 @@ It connects to `apigw.iotbing.com` for the login and then to the regional Tuya e
 
 The tokens give access to the homes and devices of each connected account. They are kept in plain text in
 `~/.config/tuya-sharing-mcp/accounts.json`, readable only by your user (mode `0600`). Do not share or commit this file.
+If the folder does not exist, the server creates it with mode `0700`; it does not change the permissions of an existing
+folder.
 
-There is no `logout` command yet, and we do not know of a screen in the app that revokes this login. Deleting the file
-removes the tokens from your computer; it does not cancel them at Tuya.
+To cut off access, run `logout` with the name of the account:
+
+```bash
+tuya-sharing-mcp logout my-home
+```
+
+It asks Tuya to expire the login, the same request Home Assistant sends when you remove its Tuya integration, and then
+deletes the account from the file. If Tuya does not confirm, the account is kept and the command says so; `--local`
+deletes it from your computer without asking Tuya, which leaves the tokens valid there.
 
 To report a vulnerability, see the [security policy](https://github.com/oviron/.github/blob/main/SECURITY.md).
 
@@ -204,21 +213,23 @@ To remove everything, including the stored login:
 
 ```bash
 claude mcp remove --scope user tuya-sharing   # or: codex mcp remove tuya-sharing
+tuya-sharing-mcp logout my-home                # for each account
 uv tool uninstall tuya-sharing-mcp
 rm -r ~/.config/tuya-sharing-mcp
 ```
 
-Uninstalling does not end the login on the server side; see [above](#security-and-revoking-access) for that.
+Without `logout`, uninstalling does not end the login at Tuya; see [above](#security-and-revoking-access).
 
 ## Troubleshooting
 
-| Message                              | What to do                                                                                         |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| `no accounts configured`             | Run `tuya-sharing-mcp login`, see [Sign in](#sign-in).                                             |
-| `QR login refused for app ...`       | Check `--app` (`smartlife` or `tuyaSmart`, case matters) and the user code.                        |
-| `Please use the designated APP`      | You scanned the code in another app. Use the one named in `--app`; branded apps are not supported. |
-| `QR login was not confirmed in time` | Run `login` again, with a larger `--timeout` if you need more time.                                |
-| `device does not accept ...`         | The message lists the accepted codes. Value ranges are in `get_device` under `functions`.          |
+| Message                              | What to do                                                                                                        |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| `no accounts configured`             | Run `tuya-sharing-mcp login my-home --app smartlife --user-code YOUR_CODE`, see [Sign in](#sign-in).              |
+| `QR login refused for app ...`       | Check `--app` (`smartlife` or `tuyaSmart`, case matters) and the user code.                                       |
+| `Please use the designated APP`      | You scanned the code in another app. Use the one named in `--app`; branded apps are not supported.                |
+| `QR login was not confirmed in time` | Run `login` again, with a larger `--timeout` if you need more time.                                               |
+| `device does not accept ...`         | The message lists the accepted codes. Value ranges are in `get_device` under `functions`.                         |
+| `Tuya did not end the login`         | The account is kept so that you can try `logout` again. `logout NAME --local` removes it from this computer only. |
 
 If the client cannot start the server at all, use the full path to the command, as in the Claude Desktop example.
 
@@ -227,8 +238,8 @@ If the client cannot start the server at all, use the full path to the command, 
 ```bash
 git clone https://github.com/oviron/tuya-sharing-mcp
 cd tuya-sharing-mcp
-uv run pytest                      # offline, no account needed
-uv run --with 'mcp<2' pytest       # the same with MCP SDK 1.x
+uv run pytest                            # offline, no account needed
+uv run --with 'mcp<2' python -m pytest   # the same with MCP SDK 1.x
 uv run ruff check . && uv run ruff format --check .
 uv build
 ```
